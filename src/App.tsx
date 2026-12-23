@@ -35,6 +35,7 @@ import {
   syncUserProfile,
 } from './firebase.ts';
 import { MenuDuMarcheStudio } from './components/MenuDuMarcheStudio.tsx';
+import { MetaPlanner } from './components/MetaPlanner.tsx';
 
 type ActiveTab = 'social' | 'market' | 'seo' | 'reviews' | 'planner';
 type ContentType = 'food' | 'room' | 'spa' | 'event';
@@ -473,7 +474,13 @@ export default function App() {
             />
           )}
           {activeTab === 'planner' && (
-            <MetaPlanner handleCopy={handleCopy} copiedId={copiedId} />
+            <MetaPlanner
+              userId={user.uid}
+              callGeminiText={callGeminiText}
+              handleCopy={handleCopy}
+              copiedId={copiedId}
+              showToast={showToast}
+            />
           )}
         </div>
       </main>
@@ -1397,101 +1404,6 @@ Si l'avis présente des réserves (1-3 étoiles), reste courtois, compréhensif 
               </div>
             )}
           </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ----------------------------------------------------------------------
-// TAB 4: PLANIFICATEUR & META BUSINESS
-// ----------------------------------------------------------------------
-interface MetaPlannerProps {
-  handleCopy: (text: string, id: string) => void;
-  copiedId: string | null;
-}
-
-function MetaPlanner({ handleCopy, copiedId }: MetaPlannerProps) {
-  const posts = [
-    {
-      id: 1,
-      day: 'Vendredi',
-      date: '12:00',
-      type: 'Gastronomie',
-      text: "Weekend gourmand à Scherwiller ! 🍷 Venez découvrir notre suggestion du Chef accompagnée d'un cru d'Alsace d'exception.",
-      hashtags: '#AubergeRamstein #GastronomieAlsace #Scherwiller',
-    },
-    {
-      id: 2,
-      day: 'Dimanche',
-      date: '18:30',
-      type: 'Séjour & Spa',
-      text: 'Prolongez le week-end au calme... Une nuit au cœur du vignoble suivie d’un petit-déjeuner alsacien. 🛌✨',
-      hashtags: '#HotelAlsace #WeekendVignoble #AubergeRamstein',
-    },
-  ];
-
-  return (
-    <div className="space-y-6">
-      <div className="bg-stone-950 p-6 rounded-2xl border border-stone-800 shadow-md">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-stone-800">
-          <div>
-            <h3 className="text-base font-serif font-bold text-stone-200">
-              Planificateur Semaine
-            </h3>
-            <p className="text-xs text-stone-400">
-              Préparez vos publications puis collez-les directement dans Meta
-              Business Suite.
-            </p>
-          </div>
-          <a
-            href="https://business.facebook.com/"
-            target="_blank"
-            rel="noreferrer"
-            className="px-4 py-2 bg-gradient-to-r from-blue-700 to-indigo-700 hover:from-blue-600 hover:to-indigo-600 text-white font-medium text-xs rounded-xl shadow flex items-center gap-2 w-fit"
-          >
-            <Share2 className="w-4 h-4" /> Ouvrir Meta Business Suite
-          </a>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {posts.map((post) => (
-            <div
-              key={post.id}
-              className="bg-stone-900 border border-stone-800 rounded-xl p-5 space-y-4"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-amber-400 bg-amber-950/40 px-2.5 py-1 rounded-md border border-amber-800/40">
-                  {post.day} • {post.date}
-                </span>
-                <span className="text-[10px] bg-stone-950 text-stone-400 px-2 py-0.5 rounded border border-stone-800">
-                  {post.type}
-                </span>
-              </div>
-              <p className="text-xs text-stone-300 leading-relaxed">
-                {post.text}
-              </p>
-              <div className="text-[11px] text-amber-500 font-mono">
-                {post.hashtags}
-              </div>
-              <button
-                onClick={() =>
-                  handleCopy(
-                    `${post.text}\n\n${post.hashtags}`,
-                    `plan-${post.id}`
-                  )
-                }
-                className="w-full py-2 bg-stone-950 hover:bg-stone-800 text-stone-300 text-xs rounded-lg border border-stone-800 flex items-center justify-center gap-2 transition-all"
-              >
-                {copiedId === `plan-${post.id}` ? (
-                  <Check className="w-3.5 h-3.5 text-emerald-400" />
-                ) : (
-                  <Copy className="w-3.5 h-3.5" />
-                )}
-                <span>Copier pour Meta Suite</span>
-              </button>
-            </div>
-          ))}
         </div>
       </div>
     </div>
