@@ -15,7 +15,8 @@ export interface GeminiHandlerResult {
 }
 
 function createAiClient(): GoogleGenAI | null {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  const rawKey = process.env.GEMINI_API_KEY?.trim() || "";
+  const apiKey = rawKey.replace(/^["']|["']$/g, "").trim();
   if (!apiKey) {
     return null;
   }
@@ -126,6 +127,35 @@ export async function handleGeminiGenerate(
     const message =
       errorObj?.message || "Erreur lors de l'appel à l'API Gemini.";
     console.error("[Gemini API Error]", message);
+
+    const isInvalidKey =
+      status === 401 ||
+      status === 403 ||
+      message.includes("API key not valid") ||
+      message.includes("API_KEY_INVALID") ||
+      message.includes("ACCESS_TOKEN_TYPE_UNSUPPORTED") ||
+      message.includes("PERMISSION_DENIED");
+
+    if (isInvalidKey) {
+      return {
+        status,
+        body: {
+          error:
+            "Clé API Gemini invalide ou non reconnue. Veuillez vérifier ou sélectionner une clé API valide (commençant par AIza...) dans Settings > Secrets (AI Studio) ou Settings → Environment Variables (Vercel).",
+        },
+      };
+    }
+
+    if (status === 429 || message.includes("RESOURCE_EXHAUSTED")) {
+      return {
+        status: 429,
+        body: {
+          error:
+            "Quota de l'API Gemini dépassé. Veuillez réessayer plus tard ou vérifier votre forfait dans Google AI Studio.",
+        },
+      };
+    }
+
     return {
       status,
       body: { error: message },

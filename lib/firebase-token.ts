@@ -28,28 +28,80 @@ const JWKS_URL =
 
 let jwksCache: JwksCache | null = null;
 
-function getFirebaseProjectId(): string {
-  const envProjectId = process.env.FIREBASE_PROJECT_ID?.trim();
-  if (envProjectId) {
-    return envProjectId;
-  }
+interface ExpectedFirebaseProjects {
+  primaryProjectId: string;
+  projectIds: Set<string>;
+  issuers: Set<string>;
+}
 
-  try {
-    const configPath = path.resolve(process.cwd(), "firebase-applet-config.json");
-    if (fs.existsSync(configPath)) {
-      const raw = fs.readFileSync(configPath, "utf-8");
-      const parsed = JSON.parse(raw) as { projectId?: string };
-      if (parsed.projectId) {
-        return parsed.projectId;
+function stripQuotes(value: string): string {
+  return value.trim().replace(/^["']|["']$/g, "").trim();
+}
+
+function getExpectedFirebaseProjects(): ExpectedFirebaseProjects {
+  const projectIds = new Set<string>();
+  const issuers = new Set<string>();
+  let primaryProjectId = "";
+
+  const envProjectIdRaw = process.env.FIREBASE_PROJECT_ID;
+  const envProjectId = envProjectIdRaw ? stripQuotes(envProjectIdRaw) : "";
+
+  // Read bundled firebase-applet-config.json (same config used by src/firebase.ts)
+  const candidatePaths = [
+    path.resolve(process.cwd(), "firebase-applet-config.json"),
+    path.resolve(path.dirname(new URL(import.meta.url).pathname), "../firebase-applet-config.json"),
+  ];
+
+  for (const configPath of candidatePaths) {
+    try {
+      if (fs.existsSync(configPath)) {
+        const raw = fs.readFileSync(configPath, "utf-8");
+        const parsed = JSON.parse(raw) as {
+          projectId?: string;
+          messagingSenderId?: string;
+        };
+        if (typeof parsed.projectId === "string" && parsed.projectId.trim()) {
+          const id = parsed.projectId.trim();
+          projectIds.add(id);
+          issuers.add(`https://securetoken.google.com/${id}`);
+          if (!primaryProjectId) {
+            primaryProjectId = id;
+          }
+        }
+        if (
+          typeof parsed.messagingSenderId === "string" &&
+          /^\d+$/.test(parsed.messagingSenderId.trim())
+        ) {
+          const num = parsed.messagingSenderId.trim();
+          projectIds.add(num);
+          issuers.add(`https://securetoken.google.com/${num}`);
+        }
+        break;
       }
+    } catch {
+      // Try next candidate path
     }
-  } catch {
-    // Ignore file read errors and rely on env check below
   }
 
-  throw new Error(
-    "FIREBASE_PROJECT_ID introuvable. Vérifiez firebase-applet-config.json ou la variable FIREBASE_PROJECT_ID."
-  );
+  if (envProjectId) {
+    if (!primaryProjectId) {
+      primaryProjectId = envProjectId;
+    } else if (envProjectId !== primaryProjectId) {
+      console.warn(
+        `[Auth] FIREBASE_PROJECT_ID (${envProjectId}) diffère de firebase-applet-config.json (${primaryProjectId}). Vérifiez la variable d'environnement sur Vercel.`
+      );
+    }
+    projectIds.add(envProjectId);
+    issuers.add(`https://securetoken.google.com/${envProjectId}`);
+  }
+
+  if (projectIds.size === 0 || !primaryProjectId) {
+    throw new Error(
+      "FIREBASE_PROJECT_ID introuvable. Vérifiez firebase-applet-config.json ou la variable FIREBASE_PROJECT_ID."
+    );
+  }
+
+  return { primaryProjectId, projectIds, issuers };
 }
 
 async function fetchJwks(forceRefresh = false): Promise<JwkEntry[]> {
@@ -165,14 +217,28 @@ export async function verifyFirebaseBearerToken(
     throw new AuthVerificationError(401, "Signature du jeton invalide.");
   }
 
-  const projectId = getFirebaseProjectId();
+  const { primaryProjectId, projectIds, issuers } = getExpectedFirebaseProjects();
   const nowSec = Math.floor(Date.now() / 1000);
+  const tokenAud = typeof payload.aud === "string" ? payload.aud : "";
+  const tokenIss = typeof payload.iss === "string" ? payload.iss : "";
 
-  if (payload.aud !== projectId) {
-    throw new AuthVerificationError(401, "Audience du jeton invalide.");
+  if (!tokenAud || !projectIds.has(tokenAud)) {
+    console.error(
+      `[Auth] Audience du jeton invalide: reçu="${tokenAud}", attendu="${Array.from(projectIds).join(", ")}"`
+    );
+    throw new AuthVerificationError(
+      401,
+      `Audience du jeton invalide (projet attendu : ${primaryProjectId}, reçu : ${tokenAud || "vide"}).`
+    );
   }
-  if (payload.iss !== `https://securetoken.google.com/${projectId}`) {
-    throw new AuthVerificationError(401, "Émetteur du jeton invalide.");
+  if (!tokenIss || !issuers.has(tokenIss)) {
+    console.error(
+      `[Auth] Émetteur du jeton invalide: reçu="${tokenIss}", attendu="${Array.from(issuers).join(", ")}"`
+    );
+    throw new AuthVerificationError(
+      401,
+      `Émetteur du jeton invalide (attendu : https://securetoken.google.com/${primaryProjectId}).`
+    );
   }
   if (
     typeof payload.sub !== "string" ||

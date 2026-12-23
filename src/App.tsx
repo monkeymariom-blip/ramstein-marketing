@@ -26,6 +26,7 @@ import {
   X,
   SlidersHorizontal,
   RotateCcw,
+  UtensilsCrossed,
 } from 'lucide-react';
 import {
   auth,
@@ -33,8 +34,9 @@ import {
   signOutUser,
   syncUserProfile,
 } from './firebase.ts';
+import { MenuDuMarcheStudio } from './components/MenuDuMarcheStudio.tsx';
 
-type ActiveTab = 'social' | 'seo' | 'reviews' | 'planner';
+type ActiveTab = 'social' | 'market' | 'seo' | 'reviews' | 'planner';
 type ContentType = 'food' | 'room' | 'spa' | 'event';
 type SeoType = 'meta' | 'gbp' | 'faq';
 
@@ -324,6 +326,18 @@ export default function App() {
             </button>
 
             <button
+              onClick={() => setActiveTab('market')}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200 ${
+                activeTab === 'market'
+                  ? 'bg-amber-700/20 text-amber-400 border border-amber-600/30 shadow-inner'
+                  : 'text-stone-400 hover:bg-stone-900 hover:text-stone-200'
+              }`}
+            >
+              <UtensilsCrossed className="w-5 h-5" />
+              <span>Menu du Marché</span>
+            </button>
+
+            <button
               onClick={() => setActiveTab('seo')}
               className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200 ${
                 activeTab === 'seo'
@@ -409,6 +423,8 @@ export default function App() {
             <h2 className="text-2xl font-serif font-bold text-stone-100">
               {activeTab === 'social' &&
                 'Créateur de Contenu Social (Instagram & Facebook)'}
+              {activeTab === 'market' &&
+                'Visuel & Légende « Menu du Marché » (Format 4:5)'}
               {activeTab === 'seo' && 'Optimisation SEO Local & Site Web'}
               {activeTab === 'reviews' &&
                 'Gestionnaire de Réputation & Avis Google'}
@@ -428,6 +444,14 @@ export default function App() {
           {activeTab === 'social' && (
             <SocialStudio
               userId={user.uid}
+              callGeminiText={callGeminiText}
+              handleCopy={handleCopy}
+              copiedId={copiedId}
+              showToast={showToast}
+            />
+          )}
+          {activeTab === 'market' && (
+            <MenuDuMarcheStudio
               callGeminiText={callGeminiText}
               handleCopy={handleCopy}
               copiedId={copiedId}
